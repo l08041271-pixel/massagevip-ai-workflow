@@ -1,0 +1,59 @@
+{
+  "name": "MassageVIP - Lead Intake Review (No Messaging)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "massagevip/leads/intake",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "8d2f17b0-1b0c-4a35-8e81-a4efb23c7e11",
+      "name": "Lead Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ],
+      "webhookId": "massagevip-lead-intake-review"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $input.first()?.json ?? {};\nconst body = raw.body && typeof raw.body === 'object' ? raw.body : raw;\nconst name = String(body.name ?? '').trim().slice(0, 120);\nconst phone = String(body.phone ?? '').replace(/[^0-9+]/g, '').slice(0, 20);\nconst message = String(body.message ?? '').trim().slice(0, 2000);\nconst source = String(body.source ?? 'unspecified').trim().slice(0, 80);\nconst validPhone = /^\\+?[1-9]\\d{7,14}$/.test(phone);\nconst valid = Boolean(name && validPhone);\nconst score = (validPhone ? 40 : 0) + (name ? 20 : 0) + (message ? 20 : 0) + (source !== 'unspecified' ? 20 : 0);\nconst band = score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';\nreturn [{ json: {\n  valid,\n  lead: { name, phone, message, source },\n  qualification: { score, band },\n  requires_human_review: true,\n  customer_message_sent: false,\n  crm_write_performed: false,\n  error: valid ? null : 'A name and valid international phone number are required'\n} }];"
+      },
+      "id": "e2c85a8b-8d9c-4d3c-b62f-7c2e16f9e7c2",
+      "name": "Normalize and Qualify (Review Only)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Lead Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Qualify (Review Only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "c1b3dce7-7e44-4b8c-95a0-2d50b9a61e11",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

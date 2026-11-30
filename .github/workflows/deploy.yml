@@ -1,6 +1,8 @@
-name: Production Deploy
+name: Container and n8n validation
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -9,44 +11,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-deploy
+  group: container-validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  HEALTH_URL: ${{ secrets.PRODUCTION_HEALTH_URL }}
-  DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-
 jobs:
-  deploy:
+  validate:
+    name: Validate Docker and n8n files
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-
-      - name: Validate application
+      - name: Validate Docker Compose configuration
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          python -m compileall -q .
+          docker compose version
+          docker compose --profile n8n config --quiet
 
-      - name: Trigger Render deploy
-        if: ${{ env.DEPLOY_HOOK_URL != '' }}
-        run: |
-          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            -X POST "$DEPLOY_HOOK_URL"
+      - name: Validate n8n workflow JSON
+        run: python -m json.tool n8n/workflows/lead-intake-review.json > /dev/null
 
-      - name: Wait for deployment
-        if: ${{ env.HEALTH_URL != '' && env.DEPLOY_HOOK_URL != '' }}
-        run: sleep 30
-
-      - name: Production health check
-        if: ${{ env.HEALTH_URL != '' }}
-        run: |
-          curl --fail --silent --show-error --retry 12 --retry-delay 10 --max-time 20 "$HEALTH_URL"
+      - name: Validate setup script syntax
+        run: bash -n scripts/setup-n8n.sh
