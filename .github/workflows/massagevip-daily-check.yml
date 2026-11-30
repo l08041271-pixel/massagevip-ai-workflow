@@ -1,0 +1,54 @@
+name: MassageVIP Daily Repository Check
+
+on:
+  schedule:
+    # 08:30 Asia/Riyadh (UTC+3)
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: massagevip-daily-check
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Read-only application verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Compile Python sources
+        run: python -m compileall -q .
+
+      - name: Run automated tests
+        run: pytest -q
+
+      - name: Record verification result
+        if: always()
+        run: |
+          {
+            echo "## MassageVIP daily repository check"
+            echo "- Scheduled time: 08:30 Asia/Riyadh"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Result: ${{ job.status }}"
+            echo "- Scope: source compilation and automated tests only"
+            echo "- External actions: none"
+            echo "- Customer messages / CRM writes / bookings: none"
+          } >> "$GITHUB_STEP_SUMMARY"
