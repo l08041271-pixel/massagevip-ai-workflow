@@ -2,6 +2,8 @@
 Integration tests for MassageVIP Automation MVP.
 Tests core pipeline without external dependencies.
 """
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -120,17 +122,19 @@ class TestWebhookNormalization(unittest.TestCase):
     @patch("webhook._verify_signature", return_value=False)
     def test_webhook_rejects_bad_signature(self, _):
         status, _ = handle_webhook(b"{}", "bad_sig")
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 401)
 
     def test_webhook_accepts_valid(self):
+        payload = json.dumps({
+            "entry": [{"changes": [{"value": {"messages": [{"from": "966500000000", "type": "text", "text": {"body": "book"}}]}}]}]
+        }).encode()
+        sig = "sha256=" + hmac.new(b"secret", payload, hashlib.sha256).hexdigest()
         with patch.dict(os.environ, {"WHATSAPP_VERIFY_TOKEN": "tok", "WHATSAPP_APP_SECRET": "secret"}):
             with patch("webhook.check_idempotency", return_value=None):
                 with patch("webhook.persist_event", return_value=True):
                     with patch("webhook.is_opted_out", return_value=False):
                         with patch("webhook.enqueue_event"):
-                            status, resp = handle_webhook(json.dumps({
-                                "entry": [{"changes": [{"value": {"messages": [{"from": "966500000000", "type": "text", "text": {"body": "book"}}]}}]}]
-                            }).encode(), "")
+                            status, resp = handle_webhook(payload, sig)
                             self.assertEqual(status, 200)
                             self.assertEqual(resp["status"], "accepted")
 
@@ -203,7 +207,7 @@ class TestWhatsAppProvider(unittest.TestCase):
     def test_waha_verify_webhook_without_secret(self):
         with patch.dict(os.environ, {}, clear=True):
             provider = WahaProvider()
-            self.assertTrue(provider.verify_webhook({}))
+            self.assertFalse(provider.verify_webhook({}))
 
 
 class TestCRM(unittest.TestCase):
